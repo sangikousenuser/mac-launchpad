@@ -138,10 +138,13 @@ final class LaunchpadStore: ObservableObject {
                 loadedSettings.backgroundStyle = .frostedGlass
                 loadedSettings.backgroundDimOpacity = 0.22
             }
+            if saved.version < 3 && loadedSettings.hotkey == .optionSpace {
+                loadedSettings.hotkey = .controlOptionL
+            }
             self.settings = loadedSettings
             self.hiddenAppIDs = Set(saved.hiddenAppIDs)
             self.pages = reconcilePages(saved.pages, with: discovered)
-            if saved.version < 2 {
+            if saved.version < 3 {
                 saveState()
             }
         } else {

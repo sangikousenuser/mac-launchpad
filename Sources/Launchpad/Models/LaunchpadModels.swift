@@ -87,20 +87,20 @@ enum BackgroundStyle: String, Codable, CaseIterable, Identifiable, Sendable {
 }
 
 enum HotkeyPreset: String, Codable, CaseIterable, Identifiable, Sendable {
-    case optionSpace = "optionSpace"
     case controlOptionL = "controlOptionL"
     case commandShiftL = "commandShiftL"
     case f4 = "f4"
+    case optionSpace = "optionSpace"
     case none = "none"
 
     var id: String { rawValue }
 
     var label: String {
         switch self {
-        case .optionSpace: return "⌥ Space"
-        case .controlOptionL: return "⌃⌥ L"
+        case .controlOptionL: return "⌃⌥ L（推奨）"
         case .commandShiftL: return "⌘⇧ L"
         case .f4: return "F4"
+        case .optionSpace: return "⌥ Space（Spotlight等と競合注意）"
         case .none: return "なし"
         }
     }
@@ -195,7 +195,7 @@ struct LaunchpadSettings: Codable, Equatable, Sendable {
     var backgroundStyle: BackgroundStyle = .frostedGlass
     var backgroundBlurRadius: Double = 28
     var backgroundDimOpacity: Double = 0.22
-    var hotkey: HotkeyPreset = .optionSpace
+    var hotkey: HotkeyPreset = .controlOptionL
     var trackpadGestureEnabled: Bool = true
     var trackpadPinchMode: TrackpadPinchMode = .fourOrFiveFingers
     var gestureSensitivity: GestureSensitivity = .medium
@@ -218,7 +218,7 @@ struct LaunchpadSettings: Codable, Equatable, Sendable {
         backgroundStyle = try c.decodeIfPresent(BackgroundStyle.self, forKey: .backgroundStyle) ?? .frostedGlass
         backgroundBlurRadius = try c.decodeIfPresent(Double.self, forKey: .backgroundBlurRadius) ?? 28
         backgroundDimOpacity = try c.decodeIfPresent(Double.self, forKey: .backgroundDimOpacity) ?? 0.22
-        hotkey = try c.decodeIfPresent(HotkeyPreset.self, forKey: .hotkey) ?? .optionSpace
+        hotkey = try c.decodeIfPresent(HotkeyPreset.self, forKey: .hotkey) ?? .controlOptionL
         trackpadGestureEnabled = try c.decodeIfPresent(Bool.self, forKey: .trackpadGestureEnabled) ?? true
         trackpadPinchMode = try c.decodeIfPresent(TrackpadPinchMode.self, forKey: .trackpadPinchMode) ?? .fourOrFiveFingers
         gestureSensitivity = try c.decodeIfPresent(GestureSensitivity.self, forKey: .gestureSensitivity) ?? .medium
@@ -230,7 +230,7 @@ struct LaunchpadSettings: Codable, Equatable, Sendable {
 }
 
 struct PersistedLaunchpadState: Codable, Sendable {
-    var version: Int = 2
+    var version: Int = 3
     var pages: [[LaunchpadItem]]
     var hiddenAppIDs: [String]
     var settings: LaunchpadSettings

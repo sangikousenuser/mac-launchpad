@@ -16,6 +16,8 @@ final class LaunchpadWindowController: NSObject {
     private var window: LaunchpadPanel?
     private nonisolated(unsafe) var keyMonitor: Any?
     private nonisolated(unsafe) var scrollMonitor: Any?
+    private nonisolated(unsafe) var resignKeyObserver: Any?
+    private nonisolated(unsafe) var workspaceActivateObserver: Any?
 
     private(set) var isVisible: Bool = false
     private var isAnimating: Bool = false
@@ -39,7 +41,7 @@ final class LaunchpadWindowController: NSObject {
         self.updateService = updateService
         super.init()
         setupWindow()
-        installEventMonitors()
+        installWindowObservers()
     }
 
     private func setupWindow() {
@@ -58,8 +60,9 @@ final class LaunchpadWindowController: NSObject {
         panel.isFloatingPanel = true
         panel.hidesOnDeactivate = false
         panel.worksWhenModal = true
-        // Float directly above the current app, full-screen Space, menu bar, and Dock
-        panel.level = NSWindow.Level(rawValue: NSWindow.Level.statusBar.rawValue + 1)
+        // Float above normal apps, full-screen Spaces, and Dock (level 20),
+        // while staying at mainMenuWindow (level 24) so Spotlight and system overlays are never covered.
+        panel.level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.mainMenuWindow)))
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
         panel.isReleasedWhenClosed = false
         panel.ignoresMouseEvents = false
@@ -135,6 +138,7 @@ final class LaunchpadWindowController: NSObject {
         window.orderFrontRegardless()
         window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
+        installEventMonitors()
         store.searchFocusRequestID &+= 1
 
         NSAnimationContext.runAnimationGroup({ ctx in
@@ -160,6 +164,7 @@ final class LaunchpadWindowController: NSObject {
     func hide(animated: Bool = true, restorePreviousApp: Bool = true) {
         guard let window, isVisible, !isAnimating else { return }
         isVisible = false
+        removeEventMonitors()
 
         let appToRestore = restorePreviousApp ? previousApp : nil
         previousApp = nil
@@ -218,17 +223,71 @@ final class LaunchpadWindowController: NSObject {
         return max(notchInset, menuBarHeight)
     }
 
-    // MARK: - Event Monitors (Keyboard + Trackpad Swipe)
+    // MARK: - Observers & Event Monitors (Keyboard + Trackpad Swipe)
 
-    private func installEventMonitors() {
-        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
-            guard let self else { return event }
-            return self.handleKeyDown(event)
+    private func installWindowObservers() {
+        if let window {
+            resignKeyObserver = NotificationCenter.default.addObserver(
+                forName: NSWindow.didResignKeyNotification,
+                object: window,
+                queue: .main
+            ) { [weak self] _ in
+                Task { @MainActor [weak self] in
+                    guard let self,
+                          self.isVisible,
+                          !self.isAnimating,
+                          !self.store.isSettingsOpen,
+                          self.store.settings.closeOnResignActive else {
+                        return
+                    }
+                    // Dismiss immediately when Spotlight or another system overlay takes key focus
+                    self.hide(animated: true, restorePreviousApp: false)
+                }
+            }
         }
 
-        scrollMonitor = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [weak self] event in
-            guard let self else { return event }
-            return self.handleScrollWheel(event)
+        workspaceActivateObserver = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didActivateApplicationNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] notification in
+            let activatedBundleID = (notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication)?.bundleIdentifier
+            Task { @MainActor [weak self] in
+                guard let self,
+                      self.isVisible,
+                      activatedBundleID != Bundle.main.bundleIdentifier,
+                      self.store.settings.closeOnResignActive else {
+                    return
+                }
+                self.hide(animated: true, restorePreviousApp: false)
+            }
+        }
+    }
+
+    private func installEventMonitors() {
+        if keyMonitor == nil {
+            keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+                guard let self else { return event }
+                return self.handleKeyDown(event)
+            }
+        }
+
+        if scrollMonitor == nil {
+            scrollMonitor = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [weak self] event in
+                guard let self else { return event }
+                return self.handleScrollWheel(event)
+            }
+        }
+    }
+
+    private func removeEventMonitors() {
+        if let keyMonitor {
+            NSEvent.removeMonitor(keyMonitor)
+            self.keyMonitor = nil
+        }
+        if let scrollMonitor {
+            NSEvent.removeMonitor(scrollMonitor)
+            self.scrollMonitor = nil
         }
     }
 
@@ -241,6 +300,13 @@ final class LaunchpadWindowController: NSObject {
         let hasMarkedIME = (window?.firstResponder as? NSTextView)?.hasMarkedText() ?? false
 
         if hasMarkedIME {
+            return event
+        }
+
+        // If user invokes Spotlight (Cmd+Space / Opt+Cmd+Space) while Launchpad is open,
+        // dismiss Launchpad immediately and pass the shortcut straight through to macOS.
+        if keyCode == 49 && flags.contains(.command) {
+            hide(animated: true, restorePreviousApp: false)
             return event
         }
 
@@ -422,6 +488,12 @@ final class LaunchpadWindowController: NSObject {
         }
         if let scrollMonitor {
             NSEvent.removeMonitor(scrollMonitor)
+        }
+        if let resignKeyObserver {
+            NotificationCenter.default.removeObserver(resignKeyObserver)
+        }
+        if let workspaceActivateObserver {
+            NSWorkspace.shared.notificationCenter.removeObserver(workspaceActivateObserver)
         }
     }
 }
