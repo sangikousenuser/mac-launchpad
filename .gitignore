@@ -1,0 +1,6 @@
+.build/
+.swiftpm/
+Launchpad.app/
+dist/
+*.dmg
+.DS_Store
