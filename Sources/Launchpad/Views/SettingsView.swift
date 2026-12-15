@@ -18,296 +18,300 @@ struct SettingsView: View {
                     }
                 }
 
-            VStack(spacing: 0) {
-                // Header
+            settingsCard
+        }
+    }
+
+    private var settingsCard: some View {
+        VStack(spacing: 0) {
+            headerBar
+            Divider().overlay(Color.white.opacity(0.18))
+            ScrollView {
+                VStack(alignment: .leading, spacing: 20) {
+                    layoutSection
+                    sectionDivider
+                    backgroundSection
+                    sectionDivider
+                    trackpadSection
+                    sectionDivider
+                    shortcutsSection
+                    sectionDivider
+                    hiddenAppsSection
+                    updatesSection
+                    sectionDivider
+                    maintenanceSection
+                }
+                .foregroundColor(.white)
+                .font(.system(size: 13.5))
+                .padding(22)
+            }
+        }
+        .frame(width: 460, height: 580)
+        .background(cardBackground)
+        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .preferredColorScheme(.dark)
+        .onAppear {
+            gestureManager.refreshPermissionStatus()
+        }
+        .alert("レイアウトを初期化しますか？", isPresented: $showResetConfirmation) {
+            Button("キャンセル", role: .cancel) {}
+            Button("初期化する", role: .destructive) {
+                store.resetLayout()
+            }
+        } message: {
+            Text("作成したフォルダやアイコンの並び順、非表示設定が初期状態に戻ります。")
+        }
+    }
+
+    private var headerBar: some View {
+        HStack {
+            Image(systemName: "square.grid.3x3.fill")
+                .font(.system(size: 18))
+                .foregroundColor(.white.opacity(0.9))
+            Text("Launchpad 設定")
+                .font(.system(size: 17, weight: .semibold))
+                .foregroundColor(.white)
+            Spacer()
+            Button {
+                withAnimation(.easeOut(duration: 0.18)) {
+                    store.isSettingsOpen = false
+                }
+            } label: {
+                Image(systemName: "xmark.circle.fill")
+                    .font(.system(size: 20))
+                    .foregroundColor(.white.opacity(0.7))
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(.horizontal, 22)
+        .padding(.vertical, 16)
+    }
+
+    private var cardBackground: some View {
+        RoundedRectangle(cornerRadius: 22, style: .continuous)
+            .fill(.ultraThinMaterial)
+            .overlay(
+                RoundedRectangle(cornerRadius: 22, style: .continuous)
+                    .fill(Color.black.opacity(0.45))
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 22, style: .continuous)
+                    .strokeBorder(Color.white.opacity(0.24), lineWidth: 1)
+            )
+            .shadow(color: .black.opacity(0.55), radius: 28, y: 12)
+    }
+
+    private var sectionDivider: some View {
+        Divider().overlay(Color.white.opacity(0.15))
+    }
+
+    // MARK: - Sections
+
+    private var layoutSection: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            sectionHeader("グリッド表示")
+
+            HStack {
+                Text("列数（横）: \(store.settings.columns)")
+                Spacer()
+                Stepper("", value: columnsBinding, in: 5...9)
+                    .labelsHidden()
+            }
+
+            HStack {
+                Text("行数（縦）: \(store.settings.rows)")
+                Spacer()
+                Stepper("", value: rowsBinding, in: 4...7)
+                    .labelsHidden()
+            }
+
+            VStack(alignment: .leading, spacing: 6) {
                 HStack {
-                    Image(systemName: "square.grid.3x3.fill")
-                        .font(.system(size: 18))
-                        .foregroundColor(.white.opacity(0.9))
-                    Text("Launchpad 設定")
-                        .font(.system(size: 17, weight: .semibold))
-                        .foregroundColor(.white)
+                    Text("アイコンサイズ")
                     Spacer()
-                    Button {
-                        withAnimation(.easeOut(duration: 0.18)) {
-                            store.isSettingsOpen = false
-                        }
-                    } label: {
-                        Image(systemName: "xmark.circle.fill")
-                            .font(.system(size: 20))
+                    Text("\(Int(store.settings.iconSize)) px")
+                        .foregroundColor(.white.opacity(0.7))
+                }
+                Slider(value: iconSizeBinding, in: 64...112, step: 4)
+            }
+        }
+    }
+
+    private var backgroundSection: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            sectionHeader("背景デザイン")
+
+            Picker("背景スタイル", selection: backgroundStyleBinding) {
+                ForEach(BackgroundStyle.allCases) { style in
+                    Text(style.label).tag(style)
+                }
+            }
+            .pickerStyle(.menu)
+
+            if store.settings.backgroundStyle == .wallpaperBlur {
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack {
+                        Text("ぼかしの強さ")
+                        Spacer()
+                        Text("\(Int(store.settings.backgroundBlurRadius))")
                             .foregroundColor(.white.opacity(0.7))
                     }
-                    .buttonStyle(.plain)
+                    Slider(value: blurRadiusBinding, in: 8...60, step: 2)
                 }
-                .padding(.horizontal, 22)
-                .padding(.vertical, 16)
+            }
 
-                Divider().overlay(Color.white.opacity(0.18))
+            VStack(alignment: .leading, spacing: 6) {
+                HStack {
+                    Text("背景の暗さ")
+                    Spacer()
+                    Text("\(Int(store.settings.backgroundDimOpacity * 100))%")
+                        .foregroundColor(.white.opacity(0.7))
+                }
+                Slider(value: dimOpacityBinding, in: 0.05...0.75, step: 0.05)
+            }
+        }
+    }
 
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 20) {
-                        // Layout section
-                        sectionHeader("グリッド表示")
+    private var trackpadSection: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            sectionHeader("トラックパッドジェスチャー")
 
+            Toggle("ピンチインで表示 / ピンチアウトで閉じる", isOn: trackpadEnabledBinding)
+
+            if store.settings.trackpadGestureEnabled {
+                Picker("指の本数", selection: pinchModeBinding) {
+                    ForEach(TrackpadPinchMode.allCases) { mode in
+                        Text(mode.label).tag(mode)
+                    }
+                }
+                .pickerStyle(.menu)
+
+                Picker("感度", selection: sensitivityBinding) {
+                    ForEach(GestureSensitivity.allCases) { sens in
+                        Text(sens.label).tag(sens)
+                    }
+                }
+                .pickerStyle(.menu)
+
+                gesturePermissionBanner
+            }
+        }
+    }
+
+    private var gesturePermissionBanner: some View {
+        HStack(spacing: 10) {
+            if gestureManager.isGlobalTapActive {
+                Image(systemName: "checkmark.circle.fill")
+                    .foregroundColor(.green)
+                Text("有効（他のアプリ上でもジェスチャー待機中）")
+                    .font(.system(size: 12))
+                    .foregroundColor(.white.opacity(0.85))
+            } else {
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .foregroundColor(.yellow)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("他のアプリ上で使うにはアクセシビリティ許可が必要です")
+                        .font(.system(size: 12))
+                        .foregroundColor(.white.opacity(0.9))
+                    Text("許可後、自動で有効になります")
+                        .font(.system(size: 11))
+                        .foregroundColor(.white.opacity(0.6))
+                }
+                Spacer()
+                Button("許可を開く") {
+                    gestureManager.requestPermissionAndOpenSettings()
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.small)
+            }
+        }
+        .padding(10)
+        .background(
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .fill(Color.white.opacity(0.08))
+        )
+    }
+
+    private var shortcutsSection: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            sectionHeader("ショートカットと動作")
+
+            Picker("表示切替ショートカット", selection: hotkeyBinding) {
+                ForEach(HotkeyPreset.allCases) { preset in
+                    Text(preset.label).tag(preset)
+                }
+            }
+            .pickerStyle(.menu)
+
+            Toggle("メニューバーにアイコンを表示", isOn: menuBarIconBinding)
+
+            Toggle("ログイン時に自動で起動", isOn: $launchAtLogin)
+                .onChange(of: launchAtLogin) { _, enabled in
+                    do {
+                        if enabled {
+                            try SMAppService.mainApp.register()
+                        } else {
+                            try SMAppService.mainApp.unregister()
+                        }
+                    } catch {
+                        launchAtLogin = (SMAppService.mainApp.status == .enabled)
+                    }
+                }
+        }
+    }
+
+    @ViewBuilder
+    private var hiddenAppsSection: some View {
+        if !store.hiddenApps.isEmpty {
+            VStack(alignment: .leading, spacing: 12) {
+                sectionHeader("非表示にしたアプリ (\(store.hiddenApps.count))")
+                VStack(spacing: 8) {
+                    ForEach(store.hiddenApps) { app in
                         HStack {
-                            Text("列数（横）: \(store.settings.columns)")
+                            AppIconImageView(path: app.path, size: 22)
+                            Text(app.name)
+                                .lineLimit(1)
                             Spacer()
-                            Stepper("", value: Binding(
-                                get: { store.settings.columns },
-                                set: { val in store.updateSettings { $0.columns = val } }
-                            ), in: 5...9)
-                            .labelsHidden()
-                        }
-
-                        HStack {
-                            Text("行数（縦）: \(store.settings.rows)")
-                            Spacer()
-                            Stepper("", value: Binding(
-                                get: { store.settings.rows },
-                                set: { val in store.updateSettings { $0.rows = val } }
-                            ), in: 4...7)
-                            .labelsHidden()
-                        }
-
-                        VStack(alignment: .leading, spacing: 6) {
-                            HStack {
-                                Text("アイコンサイズ")
-                                Spacer()
-                                Text("\(Int(store.settings.iconSize)) px")
-                                    .foregroundColor(.white.opacity(0.7))
-                            }
-                            Slider(value: Binding(
-                                get: { store.settings.iconSize },
-                                set: { val in store.updateSettings { $0.iconSize = val } }
-                            ), in: 64...112, step: 4)
-                        }
-
-                        Divider().overlay(Color.white.opacity(0.15))
-
-                        // Background section
-                        sectionHeader("背景デザイン")
-
-                        Picker("背景スタイル", selection: Binding(
-                            get: { store.settings.backgroundStyle },
-                            set: { val in store.updateSettings { $0.backgroundStyle = val } }
-                        )) {
-                            ForEach(BackgroundStyle.allCases) { style in
-                                Text(style.label).tag(style)
-                            }
-                        }
-                        .pickerStyle(.menu)
-
-                        if store.settings.backgroundStyle == .wallpaperBlur {
-                            VStack(alignment: .leading, spacing: 6) {
-                                HStack {
-                                    Text("ぼかしの強さ")
-                                    Spacer()
-                                    Text("\(Int(store.settings.backgroundBlurRadius))")
-                                        .foregroundColor(.white.opacity(0.7))
-                                }
-                                Slider(value: Binding(
-                                    get: { store.settings.backgroundBlurRadius },
-                                    set: { val in store.updateSettings { $0.backgroundBlurRadius = val } }
-                                ), in: 8...60, step: 2)
-                            }
-                        }
-
-                        VStack(alignment: .leading, spacing: 6) {
-                            HStack {
-                                Text("背景の暗さ")
-                                Spacer()
-                                Text("\(Int(store.settings.backgroundDimOpacity * 100))%")
-                                    .foregroundColor(.white.opacity(0.7))
-                            }
-                            Slider(value: Binding(
-                                get: { store.settings.backgroundDimOpacity },
-                                set: { val in store.updateSettings { $0.backgroundDimOpacity = val } }
-                            ), in: 0.05...0.75, step: 0.05)
-                        }
-
-                        Divider().overlay(Color.white.opacity(0.15))
-
-                        // Trackpad Gesture Section
-                        sectionHeader("トラックパッドジェスチャー")
-
-                        Toggle("ピンチインで表示 / ピンチアウトで閉じる", isOn: Binding(
-                            get: { store.settings.trackpadGestureEnabled },
-                            set: { val in store.updateSettings { $0.trackpadGestureEnabled = val } }
-                        ))
-
-                        if store.settings.trackpadGestureEnabled {
-                            Picker("指の本数", selection: Binding(
-                                get: { store.settings.trackpadPinchMode },
-                                set: { val in store.updateSettings { $0.trackpadPinchMode = val } }
-                            )) {
-                                ForEach(TrackpadPinchMode.allCases) { mode in
-                                    Text(mode.label).tag(mode)
-                                }
-                            }
-                            .pickerStyle(.menu)
-
-                            Picker("感度", selection: Binding(
-                                get: { store.settings.gestureSensitivity },
-                                set: { val in store.updateSettings { $0.gestureSensitivity = val } }
-                            )) {
-                                ForEach(GestureSensitivity.allCases) { sens in
-                                    Text(sens.label).tag(sens)
-                                }
-                            }
-                            .pickerStyle(.menu)
-
-                            HStack(spacing: 10) {
-                                if gestureManager.isGlobalTapActive {
-                                    Image(systemName: "checkmark.circle.fill")
-                                        .foregroundColor(.green)
-                                    Text("有効（他のアプリ上でもジェスチャー待機中）")
-                                        .font(.system(size: 12))
-                                        .foregroundColor(.white.opacity(0.85))
-                                } else {
-                                    Image(systemName: "exclamationmark.triangle.fill")
-                                        .foregroundColor(.yellow)
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        Text("他のアプリ上で使うにはアクセシビリティ許可が必要です")
-                                            .font(.system(size: 12))
-                                            .foregroundColor(.white.opacity(0.9))
-                                        Text("許可後、自動で有効になります")
-                                            .font(.system(size: 11))
-                                            .foregroundColor(.white.opacity(0.6))
-                                    }
-                                    Spacer()
-                                    Button("許可を開く") {
-                                        gestureManager.requestPermissionAndOpenSettings()
-                                    }
-                                    .buttonStyle(.borderedProminent)
-                                    .controlSize(.small)
-                                }
-                            }
-                            .padding(10)
-                            .background(
-                                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                    .fill(Color.white.opacity(0.08))
-                            )
-                        }
-
-                        Divider().overlay(Color.white.opacity(0.15))
-
-                        // Shortcuts & behavior
-                        sectionHeader("ショートカットと動作")
-
-                        Picker("表示切替ショートカット", selection: Binding(
-                            get: { store.settings.hotkey },
-                            set: { val in store.updateSettings { $0.hotkey = val } }
-                        )) {
-                            ForEach(HotkeyPreset.allCases) { preset in
-                                Text(preset.label).tag(preset)
-                            }
-                        }
-                        .pickerStyle(.menu)
-
-                        Toggle("メニューバーにアイコンを表示", isOn: Binding(
-                            get: { store.settings.showMenuBarIcon },
-                            set: { val in store.updateSettings { $0.showMenuBarIcon = val } }
-                        ))
-
-                        Toggle("ログイン時に自動で起動", isOn: $launchAtLogin)
-                            .onChange(of: launchAtLogin) { _, enabled in
-                                do {
-                                    if enabled {
-                                        try SMAppService.mainApp.register()
-                                    } else {
-                                        try SMAppService.mainApp.unregister()
-                                    }
-                                } catch {
-                                    launchAtLogin = (SMAppService.mainApp.status == .enabled)
-                                }
-                            }
-
-                        Divider().overlay(Color.white.opacity(0.15))
-
-                        // Hidden apps
-                        if !store.hiddenApps.isEmpty {
-                            sectionHeader("非表示にしたアプリ (\(store.hiddenApps.count))")
-                            VStack(spacing: 8) {
-                                ForEach(store.hiddenApps) { app in
-                                    HStack {
-                                        AppIconImageView(path: app.path, size: 22)
-                                        Text(app.name)
-                                            .lineLimit(1)
-                                        Spacer()
-                                        Button("表示に戻す") {
-                                            store.unhideApp(id: app.id)
-                                        }
-                                        .buttonStyle(.bordered)
-                                        .controlSize(.small)
-                                    }
-                                }
-                            }
-                            Divider().overlay(Color.white.opacity(0.15))
-                        }
-
-                        // Updates Section
-                        sectionHeader("アップデート (現在: v\(updateService.currentVersion))")
-
-                        Toggle("起動時にアップデートを自動でチェック", isOn: Binding(
-                            get: { store.settings.autoCheckUpdates },
-                            set: { val in store.updateSettings { $0.autoCheckUpdates = val } }
-                        ))
-
-                        updateStatusBox
-
-                        Divider().overlay(Color.white.opacity(0.15))
-
-                        // Maintenance
-                        sectionHeader("管理")
-                        HStack(spacing: 12) {
-                            Button {
-                                store.refreshApps()
-                            } label: {
-                                Label("アプリを再スキャン", systemImage: "arrow.clockwise")
+                            Button("表示に戻す") {
+                                store.unhideApp(id: app.id)
                             }
                             .buttonStyle(.bordered)
-
-                            Spacer()
-
-                            Button(role: .destructive) {
-                                showResetConfirmation = true
-                            } label: {
-                                Label("レイアウトを初期化", systemImage: "arrow.counterclockwise")
-                            }
-                            .buttonStyle(.bordered)
+                            .controlSize(.small)
                         }
                     }
-                    .foregroundColor(.white)
-                    .font(.system(size: 13.5))
-                    .padding(22)
                 }
             }
-            .frame(width: 460, height: 560)
-            .background(
-                RoundedRectangle(cornerRadius: 22, style: .continuous)
-                    .fill(.ultraThinMaterial)
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 22, style: .continuous)
-                            .fill(Color.black.opacity(0.45))
-                    )
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 22, style: .continuous)
-                            .strokeBorder(Color.white.opacity(0.24), lineWidth: 1)
-                    )
-                    .shadow(color: .black.opacity(0.55), radius: 28, y: 12)
-            )
-            .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
-            .preferredColorScheme(.dark)
-            .onAppear {
-                gestureManager.refreshPermissionStatus()
-            }
-            .alert("レイアウトを初期化しますか？", isPresented: $showResetConfirmation) {
-                Button("キャンセル", role: .cancel) {}
-                Button("初期化する", role: .destructive) {
-                    store.resetLayout()
+            sectionDivider
+        }
+    }
+
+    private var updatesSection: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            sectionHeader("アップデート (現在: v\(updateService.currentVersion))")
+            Toggle("起動時にアップデートを自動でチェック", isOn: autoCheckUpdatesBinding)
+            updateStatusBox
+        }
+    }
+
+    private var maintenanceSection: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            sectionHeader("管理")
+            HStack(spacing: 12) {
+                Button {
+                    store.refreshApps()
+                } label: {
+                    Label("アプリを再スキャン", systemImage: "arrow.clockwise")
                 }
-            } message: {
-                Text("作成したフォルダやアイコンの並び順、非表示設定が初期状態に戻ります。")
+                .buttonStyle(.bordered)
+
+                Spacer()
+
+                Button(role: .destructive) {
+                    showResetConfirmation = true
+                } label: {
+                    Label("レイアウトを初期化", systemImage: "arrow.counterclockwise")
+                }
+                .buttonStyle(.bordered)
             }
         }
     }
@@ -318,6 +322,58 @@ struct SettingsView: View {
             .foregroundColor(.white.opacity(0.65))
             .textCase(.uppercase)
     }
+
+    // MARK: - Bindings
+
+    private var columnsBinding: Binding<Int> {
+        Binding(get: { store.settings.columns }, set: { v in store.updateSettings { $0.columns = v } })
+    }
+
+    private var rowsBinding: Binding<Int> {
+        Binding(get: { store.settings.rows }, set: { v in store.updateSettings { $0.rows = v } })
+    }
+
+    private var iconSizeBinding: Binding<Double> {
+        Binding(get: { store.settings.iconSize }, set: { v in store.updateSettings { $0.iconSize = v } })
+    }
+
+    private var backgroundStyleBinding: Binding<BackgroundStyle> {
+        Binding(get: { store.settings.backgroundStyle }, set: { v in store.updateSettings { $0.backgroundStyle = v } })
+    }
+
+    private var blurRadiusBinding: Binding<Double> {
+        Binding(get: { store.settings.backgroundBlurRadius }, set: { v in store.updateSettings { $0.backgroundBlurRadius = v } })
+    }
+
+    private var dimOpacityBinding: Binding<Double> {
+        Binding(get: { store.settings.backgroundDimOpacity }, set: { v in store.updateSettings { $0.backgroundDimOpacity = v } })
+    }
+
+    private var trackpadEnabledBinding: Binding<Bool> {
+        Binding(get: { store.settings.trackpadGestureEnabled }, set: { v in store.updateSettings { $0.trackpadGestureEnabled = v } })
+    }
+
+    private var pinchModeBinding: Binding<TrackpadPinchMode> {
+        Binding(get: { store.settings.trackpadPinchMode }, set: { v in store.updateSettings { $0.trackpadPinchMode = v } })
+    }
+
+    private var sensitivityBinding: Binding<GestureSensitivity> {
+        Binding(get: { store.settings.gestureSensitivity }, set: { v in store.updateSettings { $0.gestureSensitivity = v } })
+    }
+
+    private var hotkeyBinding: Binding<HotkeyPreset> {
+        Binding(get: { store.settings.hotkey }, set: { v in store.updateSettings { $0.hotkey = v } })
+    }
+
+    private var menuBarIconBinding: Binding<Bool> {
+        Binding(get: { store.settings.showMenuBarIcon }, set: { v in store.updateSettings { $0.showMenuBarIcon = v } })
+    }
+
+    private var autoCheckUpdatesBinding: Binding<Bool> {
+        Binding(get: { store.settings.autoCheckUpdates }, set: { v in store.updateSettings { $0.autoCheckUpdates = v } })
+    }
+
+    // MARK: - Update Status Box
 
     @ViewBuilder
     private var updateStatusBox: some View {
